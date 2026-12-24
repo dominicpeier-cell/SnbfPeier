@@ -12,6 +12,8 @@ import {
   Target,
   Flame,
   Calendar as CalendarIcon,
+  BookOpen,
+  Headphones,
 } from 'lucide-react';
 
 const NS = 'snbf27_v10_';
@@ -43,23 +45,19 @@ const QUOTES = [
 ];
 
 const INITIAL_HABITS = [
+  { id: 'h-1', name: '≥ 7.5h Schlaf', frequency: 'Daily', history: {} },
+  { id: 'h-2', name: '10.000 Schritte', frequency: 'Daily', history: {} },
+  { id: 'h-3', name: 'Posing-Session (15 Min)', frequency: 'Weekly', history: {} },
+];
+
+const INITIAL_BOOKS = [
   {
-    id: 'h-1',
-    name: '≥ 7.5h Schlaf',
-    frequency: 'Daily',
-    history: {},
-  },
-  {
-    id: 'h-2',
-    name: '10.000 Schritte',
-    frequency: 'Daily',
-    history: {},
-  },
-  {
-    id: 'h-3',
-    name: 'Posing-Session (15 Min)',
-    frequency: 'Weekly',
-    history: {},
+    id: 'b-1',
+    title: 'Atomic Habits',
+    author: 'James Clear',
+    type: 'Buch',
+    takeaways: '- Systeme schlagen Ziele\n- Kleine 1%-Verbesserungen summieren sich',
+    actions: '- Gym-Tasche und Meals immer am Vorabend richten\n- Nach T3-Nachtdienst klare Routine für Schlaf',
   },
 ];
 
@@ -86,7 +84,6 @@ const getPeriodKey = (frequency) => {
   if (frequency === 'Monthly') {
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   }
-  // Weekly (ISO week)
   const d = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
   const dayNum = d.getUTCDay() || 7;
   d.setUTCDate(d.getUTCDate() + 4 - dayNum);
@@ -100,7 +97,7 @@ export default function App() {
   const [phase, setPhase] = useState(() => loadStorage('phase', 'Aufbau'));
   const [quoteIdx, setQuoteIdx] = useState(0);
 
-  // Calendar state: { '2026-12-20': true }
+  // Calendar state
   const [trainedDays, setTrainedDays] = useState(() => {
     const saved = loadStorage('trained_days', null);
     return saved && typeof saved === 'object' ? saved : {};
@@ -118,9 +115,24 @@ export default function App() {
   const [editingHabitId, setEditingHabitId] = useState(null);
   const [habitDraft, setHabitDraft] = useState({ name: '', frequency: 'Daily' });
 
+  // Books / Audiobooks state
+  const [books, setBooks] = useState(() => {
+    const saved = loadStorage('books', null);
+    return Array.isArray(saved) ? saved : INITIAL_BOOKS;
+  });
+  const [editingBookId, setEditingBookId] = useState(null);
+  const [bookDraft, setBookDraft] = useState({
+    title: '',
+    author: '',
+    type: 'Buch',
+    takeaways: '',
+    actions: '',
+  });
+
   useEffect(() => saveStorage('phase', phase), [phase]);
   useEffect(() => saveStorage('trained_days', trainedDays), [trainedDays]);
   useEffect(() => saveStorage('habits', habits), [habits]);
+  useEffect(() => saveStorage('books', books), [books]);
 
   const countdown = useMemo(() => {
     const target = new Date('2027-11-06T00:00:00');
@@ -158,7 +170,6 @@ export default function App() {
   const monthData = useMemo(() => {
     const firstDay = new Date(viewYear, viewMonth, 1);
     const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
-    // Monday = 0 ... Sunday = 6
     const startOffset = (firstDay.getDay() + 6) % 7;
     const cells = [];
     for (let i = 0; i < startOffset; i++) cells.push(null);
@@ -212,6 +223,63 @@ export default function App() {
   const deleteHabit = (id) => {
     setHabits((prev) => prev.filter((h) => h.id !== id));
     setEditingHabitId(null);
+  };
+
+  // Book actions
+  const addBook = () => {
+    const id = `b-${Date.now()}`;
+    const newBook = {
+      id,
+      title: '',
+      author: '',
+      type: 'Buch',
+      takeaways: '',
+      actions: '',
+    };
+    setBooks((prev) => [newBook, ...prev]);
+    setEditingBookId(id);
+    setBookDraft({
+      title: '',
+      author: '',
+      type: 'Buch',
+      takeaways: '',
+      actions: '',
+    });
+  };
+
+  const startEditBook = (b) => {
+    setEditingBookId(b.id);
+    setBookDraft({
+      title: b.title,
+      author: b.author,
+      type: b.type || 'Buch',
+      takeaways: b.takeaways || '',
+      actions: b.actions || '',
+    });
+  };
+
+  const saveBookEdit = (id) => {
+    if (!bookDraft.title.trim()) return;
+    setBooks((prev) =>
+      prev.map((b) =>
+        b.id === id
+          ? {
+              ...b,
+              title: bookDraft.title.trim(),
+              author: bookDraft.author.trim(),
+              type: bookDraft.type,
+              takeaways: bookDraft.takeaways,
+              actions: bookDraft.actions,
+            }
+          : b
+      )
+    );
+    setEditingBookId(null);
+  };
+
+  const deleteBook = (id) => {
+    setBooks((prev) => prev.filter((b) => b.id !== id));
+    setEditingBookId(null);
   };
 
   const todayKey = getTodayKey();
@@ -341,9 +409,7 @@ export default function App() {
               </div>
 
               <div className="flex items-center justify-between pt-2 border-t border-slate-800/80 text-xs">
-                <span className="text-slate-400">
-                  Tippe auf einen Tag zum Markieren
-                </span>
+                <span className="text-slate-400">Tippe auf einen Tag zum Markieren</span>
                 <span className="inline-flex items-center gap-1 text-amber-400 font-bold">
                   <Flame className="w-3.5 h-3.5" />
                   {monthData.trainedCount}x trainiert
@@ -356,7 +422,6 @@ export default function App() {
         {/* HABITS TAB */}
         {tab === 'habits' && (
           <div className="space-y-4">
-            {/* Jahr 2027 Fortschritt */}
             <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2">
               <div className="flex items-center justify-between text-xs">
                 <span className="text-slate-300 font-semibold">Jahr 2027 Fortschritt</span>
@@ -364,168 +429,4 @@ export default function App() {
               </div>
               <div className="w-full h-2.5 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
                 <div
-                  className="h-full bg-gradient-to-r from-amber-500 to-amber-300 rounded-full transition-all"
-                  style={{ width: `${year2027Progress.pct}%` }}
-                />
-              </div>
-              <p className="text-[11px] text-slate-400">
-                Noch {year2027Progress.daysLeft} Tage im Jahr 2027.
-              </p>
-            </div>
-
-            {/* Habit List */}
-            <div className="space-y-3">
-              {habits.map((h) => {
-                const pKey = getPeriodKey(h.frequency);
-                const status = h.history?.[pKey]; // 'hit' | 'miss' | undefined
-                const entries = Object.values(h.history || {});
-                const hits = entries.filter((v) => v === 'hit').length;
-                const total = entries.length;
-                const rate = total > 0 ? Math.round((hits / total) * 100) : 0;
-                const isEditing = editingHabitId === h.id;
-
-                return (
-                  <div
-                    key={h.id}
-                    className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3"
-                  >
-                    {isEditing ? (
-                      <div className="space-y-2.5">
-                        <input
-                          value={habitDraft.name}
-                          onChange={(e) => setHabitDraft({ ...habitDraft, name: e.target.value })}
-                          placeholder="Habit-Name"
-                          className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white focus:border-amber-500 outline-none"
-                        />
-                        <div className="grid grid-cols-3 gap-1.5">
-                          {['Daily', 'Weekly', 'Monthly'].map((freq) => (
-                            <button
-                              key={freq}
-                              onClick={() => setHabitDraft({ ...habitDraft, frequency: freq })}
-                              className={`py-1.5 rounded-lg text-xs font-semibold border transition ${
-                                habitDraft.frequency === freq
-                                  ? 'bg-amber-500 text-slate-950 border-amber-400'
-                                  : 'bg-slate-950 text-slate-400 border-slate-800'
-                              }`}
-                            >
-                              {freq}
-                            </button>
-                          ))}
-                        </div>
-                        <div className="flex items-center justify-between pt-1">
-                          <button
-                            onClick={() => deleteHabit(h.id)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-500/15 text-red-400 text-xs font-medium"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            Löschen
-                          </button>
-                          <div className="flex gap-2">
-                            <button
-                              onClick={() => setEditingHabitId(null)}
-                              className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 text-xs font-medium"
-                            >
-                              Abbrechen
-                            </button>
-                            <button
-                              onClick={() => saveHabitEdit(h.id)}
-                              className="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 text-xs font-semibold"
-                            >
-                              Speichern
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    ) : (
-                      <>
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <h3 className="text-sm font-bold text-white">{h.name}</h3>
-                              <span className="px-2 py-0.5 rounded-full bg-slate-950 border border-slate-800 text-[10px] font-semibold text-amber-400">
-                                {h.frequency}
-                              </span>
-                            </div>
-                            <p className="text-[11px] text-slate-400 mt-1">
-                              Erfolgsquote: <span className="text-slate-200 font-semibold">{rate}%</span> ({hits}/{total})
-                            </p>
-                          </div>
-                          <button
-                            onClick={() => {
-                              setEditingHabitId(h.id);
-                              setHabitDraft({ name: h.name, frequency: h.frequency });
-                            }}
-                            className="p-2 rounded-lg bg-slate-800/80 text-amber-400 hover:bg-slate-800"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-2">
-                          <button
-                            onClick={() => setHabitStatus(h.id, 'hit')}
-                            className={`py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border transition ${
-                              status === 'hit'
-                                ? 'bg-amber-500 text-slate-950 border-amber-400'
-                                : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-amber-500/40'
-                            }`}
-                          >
-                            <Check className="w-4 h-4" />
-                            Erreicht
-                          </button>
-                          <button
-                            onClick={() => setHabitStatus(h.id, 'miss')}
-                            className={`py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border transition ${
-                              status === 'miss'
-                                ? 'bg-red-500/20 text-red-400 border-red-500/40'
-                                : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-red-500/30'
-                            }`}
-                          >
-                            <X className="w-4 h-4" />
-                            Verpasst
-                          </button>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                );
-              })}
-
-              <button
-                onClick={addHabit}
-                className="w-full py-3 rounded-2xl border border-dashed border-amber-500/40 text-amber-400 text-xs font-semibold flex items-center justify-center gap-1.5 hover:bg-amber-500/10 transition"
-              >
-                <Plus className="w-4 h-4" />
-                Habit hinzufügen
-              </button>
-            </div>
-          </div>
-        )}
-      </main>
-
-      {/* Bottom Navigation (2 clean tabs) */}
-      <nav className="fixed bottom-0 inset-x-0 z-30 bg-slate-950/95 backdrop-blur border-t border-slate-800/80 px-4 py-2">
-        <div className="max-w-md mx-auto grid grid-cols-2 gap-2">
-          {[
-            { id: 'dashboard', label: 'Dashboard', icon: Trophy },
-            { id: 'habits', label: 'Habits', icon: Target },
-          ].map(({ id, label, icon: Icon }) => {
-            const active = tab === id;
-            return (
-              <button
-                key={id}
-                onClick={() => setTab(id)}
-                className={`flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-semibold transition ${
-                  active ? 'text-amber-400 bg-amber-500/10' : 'text-slate-500 hover:text-slate-300'
-                }`}
-              >
-                <Icon className="w-5 h-5 mb-0.5" />
-                <span>{label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
-    </div>
-  );
-}
+                  className="h-full bg-gradient-to-r from-amber-500 to-amber-300 rounded-
