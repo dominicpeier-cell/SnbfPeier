@@ -429,4 +429,355 @@ export default function App() {
               </div>
               <div className="w-full h-2.5 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
                 <div
-                  className="h-full bg-gradient-to-r from-amber-500 to-amber-300 rounded-
+                  className="h-full bg-gradient-to-r from-amber-500 to-amber-300 rounded-full transition-all"
+                  style={{ width: `${year2027Progress.pct}%` }}
+                />
+              </div>
+              <p className="text-[11px] text-slate-400">
+                Noch {year2027Progress.daysLeft} Tage im Jahr 2027.
+              </p>
+            </div>
+
+            <div className="space-y-3">
+              {habits.map((h) => {
+                const pKey = getPeriodKey(h.frequency);
+                const status = h.history?.[pKey];
+                const entries = Object.values(h.history || {});
+                const hits = entries.filter((v) => v === 'hit').length;
+                const total = entries.length;
+                const rate = total > 0 ? Math.round((hits / total) * 100) : 0;
+                const isEditing = editingHabitId === h.id;
+
+                return (
+                  <div
+                    key={h.id}
+                    className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3"
+                  >
+                    {isEditing ? (
+                      <div className="space-y-2.5">
+                        <input
+                          value={habitDraft.name}
+                          onChange={(e) => setHabitDraft({ ...habitDraft, name: e.target.value })}
+                          placeholder="Habit-Name"
+                          className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white focus:border-amber-500 outline-none"
+                        />
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {['Daily', 'Weekly', 'Monthly'].map((freq) => (
+                            <button
+                              key={freq}
+                              onClick={() => setHabitDraft({ ...habitDraft, frequency: freq })}
+                              className={`py-1.5 rounded-lg text-xs font-semibold border transition ${
+                                habitDraft.frequency === freq
+                                  ? 'bg-amber-500 text-slate-950 border-amber-400'
+                                  : 'bg-slate-950 text-slate-400 border-slate-800'
+                              }`}
+                            >
+                              {freq}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="flex items-center justify-between pt-1">
+                          <button
+                            onClick={() => deleteHabit(h.id)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-500/15 text-red-400 text-xs font-medium"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            Löschen
+                          </button>
+                          <div className="flex gap-2">
+                            <button
+                              onClick={() => setEditingHabitId(null)}
+                              className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 text-xs font-medium"
+                            >
+                              Abbrechen
+                            </button>
+                            <button
+                              onClick={() => saveHabitEdit(h.id)}
+                              className="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 text-xs font-semibold"
+                            >
+                              Speichern
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <h3 className="text-sm font-bold text-white">{h.name}</h3>
+                              <span className="px-2 py-0.5 rounded-full bg-slate-950 border border-slate-800 text-[10px] font-semibold text-amber-400">
+                                {h.frequency}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-400 mt-1">
+                              Erfolgsquote:{' '}
+                              <span className="text-slate-200 font-semibold">{rate}%</span> ({hits}/{total})
+                            </p>
+                          </div>
+                          <button
+                            onClick={() => {
+                              setEditingHabitId(h.id);
+                              setHabitDraft({ name: h.name, frequency: h.frequency });
+                            }}
+                            className="p-2 rounded-lg bg-slate-800/80 text-amber-400 hover:bg-slate-800"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            onClick={() => setHabitStatus(h.id, 'hit')}
+                            className={`py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border transition ${
+                              status === 'hit'
+                                ? 'bg-amber-500 text-slate-950 border-amber-400'
+                                : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-amber-500/40'
+                            }`}
+                          >
+                            <Check className="w-4 h-4" />
+                            Erreicht
+                          </button>
+                          <button
+                            onClick={() => setHabitStatus(h.id, 'miss')}
+                            className={`py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border transition ${
+                              status === 'miss'
+                                ? 'bg-red-500/20 text-red-400 border-red-500/40'
+                                : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-red-500/30'
+                            }`}
+                          >
+                            <X className="w-4 h-4" />
+                            Verpasst
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+
+              <button
+                onClick={addHabit}
+                className="w-full py-3 rounded-2xl border border-dashed border-amber-500/40 text-amber-400 text-xs font-semibold flex items-center justify-center gap-1.5 hover:bg-amber-500/10 transition"
+              >
+                <Plus className="w-4 h-4" />
+                Habit hinzufügen
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* BOOKS / AUDIOBOOKS TAB */}
+        {tab === 'books' && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-bold text-white">Bücher &amp; Hörbücher</h2>
+                <p className="text-xs text-slate-400">Learnings &amp; konkrete Umsetzung festhalten</p>
+              </div>
+              <button
+                onClick={addBook}
+                className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold shadow-sm shadow-amber-500/20"
+              >
+                <Plus className="w-4 h-4" />
+                Neu
+              </button>
+            </div>
+
+            {books.length === 0 && (
+              <div className="bg-slate-900/60 border border-dashed border-slate-800 rounded-2xl p-6 text-center text-xs text-slate-400">
+                Noch keine Einträge. Tippe auf <span className="text-amber-400 font-semibold">Neu</span>, um dein erstes Buch oder Hörbuch zusammenzufassen.
+              </div>
+            )}
+
+            <div className="space-y-3">
+              {books.map((b) => {
+                const isEditing = editingBookId === b.id;
+                const Icon = b.type === 'Hörbuch' ? Headphones : BookOpen;
+
+                return (
+                  <div
+                    key={b.id}
+                    className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3"
+                  >
+                    {isEditing ? (
+                      <div className="space-y-3">
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {['Buch', 'Hörbuch'].map((t) => (
+                            <button
+                              key={t}
+                              onClick={() => setBookDraft({ ...bookDraft, type: t })}
+                              className={`py-1.5 rounded-lg text-xs font-semibold border flex items-center justify-center gap-1.5 transition ${
+                                bookDraft.type === t
+                                  ? 'bg-amber-500 text-slate-950 border-amber-400'
+                                  : 'bg-slate-950 text-slate-400 border-slate-800'
+                              }`}
+                            >
+                              {t === 'Hörbuch' ? (
+                                <Headphones className="w-3.5 h-3.5" />
+                              ) : (
+                                <BookOpen className="w-3.5 h-3.5" />
+                              )}
+                              {t}
+                            </button>
+                          ))}
+                        </div>
+
+                        <div>
+                          <label className="text-[11px] text-slate-400">Titel</label>
+                          <input
+                            value={bookDraft.title}
+                            onChange={(e) => setBookDraft({ ...bookDraft, title: e.target.value })}
+                            placeholder="z. B. Deep Work"
+                            className="w-full mt-1 px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white focus:border-amber-500 outline-none"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="text-[11px] text-slate-400">Autor (optional)</label>
+                          <input
+                            value={bookDraft.author}
+                            onChange={(e) => setBookDraft({ ...bookDraft, author: e.target.value })}
+                            placeholder="z. B. Cal Newport"
+                            className="w-full mt-1 px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white focus:border-amber-500 outline-none"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="text-[11px] text-amber-400 font-semibold">
+                            Wichtiges / Takeaways (Stichpunkte)
+                          </label>
+                          <textarea
+                            rows={3}
+                            value={bookDraft.takeaways}
+                            onChange={(e) => setBookDraft({ ...bookDraft, takeaways: e.target.value })}
+                            placeholder={'- Kernpunkt 1\n- Kernpunkt 2'}
+                            className="w-full mt-1 px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white focus:border-amber-500 outline-none resize-none"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="text-[11px] text-amber-400 font-semibold">
+                            Was &amp; wie ich es umsetze (Stichpunkte)
+                          </label>
+                          <textarea
+                            rows={3}
+                            value={bookDraft.actions}
+                            onChange={(e) => setBookDraft({ ...bookDraft, actions: e.target.value })}
+                            placeholder={'- Konkrete Aktion 1\n- Konkrete Aktion 2'}
+                            className="w-full mt-1 px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white focus:border-amber-500 outline-none resize-none"
+                          />
+                        </div>
+
+                        <div className="flex items-center justify-between pt-1">
+                          <button
+                            onClick={() => deleteBook(b.id)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-500/15 text-red-400 text-xs font-medium"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            Löschen
+                          </button>
+                          <div className="flex gap-2">
+                            <button
+                              onClick={() => {
+                                if (!b.title.trim()) {
+                                  deleteBook(b.id);
+                                } else {
+                                  setEditingBookId(null);
+                                }
+                              }}
+                              className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 text-xs font-medium"
+                            >
+                              Abbrechen
+                            </button>
+                            <button
+                              onClick={() => saveBookEdit(b.id)}
+                              className="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 text-xs font-semibold"
+                            >
+                              Speichern
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <h3 className="text-sm font-bold text-white truncate">{b.title}</h3>
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-950 border border-slate-800 text-[10px] font-semibold text-amber-400">
+                                <Icon className="w-3 h-3" />
+                                {b.type || 'Buch'}
+                              </span>
+                            </div>
+                            {b.author && (
+                              <p className="text-[11px] text-slate-400 mt-0.5">{b.author}</p>
+                            )}
+                          </div>
+                          <button
+                            onClick={() => startEditBook(b)}
+                            className="p-2 rounded-lg bg-slate-800/80 text-amber-400 hover:bg-slate-800 shrink-0"
+                            title="Bearbeiten"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+
+                        {b.takeaways && (
+                          <div className="bg-slate-950 border border-slate-800/80 rounded-xl p-3 space-y-1">
+                            <p className="text-[10px] uppercase tracking-wider font-bold text-slate-400">
+                              Wichtiges / Takeaways
+                            </p>
+                            <p className="text-xs text-slate-200 whitespace-pre-line leading-relaxed">
+                              {b.takeaways}
+                            </p>
+                          </div>
+                        )}
+
+                        {b.actions && (
+                          <div className="bg-amber-500/10 border border-amber-500/25 rounded-xl p-3 space-y-1">
+                            <p className="text-[10px] uppercase tracking-wider font-bold text-amber-400">
+                              Umsetzung
+                            </p>
+                            <p className="text-xs text-amber-50 whitespace-pre-line leading-relaxed">
+                              {b.actions}
+                            </p>
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </main>
+
+      {/* Bottom Navigation (3 clean tabs) */}
+      <nav className="fixed bottom-0 inset-x-0 z-30 bg-slate-950/95 backdrop-blur border-t border-slate-800/80 px-4 py-2">
+        <div className="max-w-md mx-auto grid grid-cols-3 gap-2">
+          {[
+            { id: 'dashboard', label: 'Dashboard', icon: Trophy },
+            { id: 'habits', label: 'Habits', icon: Target },
+            { id: 'books', label: 'Bücher', icon: BookOpen },
+          ].map(({ id, label, icon: Icon }) => {
+            const active = tab === id;
+            return (
+              <button
+                key={id}
+                onClick={() => setTab(id)}
+                className={`flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-semibold transition ${
+                  active ? 'text-amber-400 bg-amber-500/10' : 'text-slate-500 hover:text-slate-300'
+                }`}
+              >
+                <Icon className="w-5 h-5 mb-0.5" />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
+  );
+}
