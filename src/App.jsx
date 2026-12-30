@@ -1,390 +1,495 @@
-import React, { useMemo, useState } from 'react';
-import {
-  Trophy,
-  Scale,
-  Target,
-  CalendarDays,
-  Flag,
-  Check,
-  Clock,
-  BookOpen,
-  Sparkles,
-  TrendingDown,
-  TrendingUp,
-  Minus,
-} from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { COMPETITION, PHASES, CHECK_INS, MILESTONES, QUOTES } from './data.js';
 
-// ---------- Helfer ----------
+// ---------------------------------------------------------------
+// Road to SNBF '27 – Self-Coaching-App
+// Muse pflegt Gewicht/Meilensteine in data.js.
+// Tages-Check-ins, Abhaken und Notizen speichert die App lokal
+// auf diesem Gerät (localStorage).
+// ---------------------------------------------------------------
 
-const parseDate = (iso) => {
-  const [y, m, d] = iso.split('-').map(Number);
-  return new Date(y, m - 1, d);
+const C = {
+  bg: '#F6F1E7',
+  paper: '#FFFDF7',
+  ink: '#23281F',
+  muted: '#6E7263',
+  pine: '#1F3D2B',
+  pineSoft: '#E4EBDD',
+  sage: '#8FA382',
+  clay: '#B4653A',
+  claySoft: '#F3E2D3',
+  line: '#E3DAC8',
 };
 
-const formatDate = (iso) =>
-  parseDate(iso).toLocaleDateString('de-CH', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
+const serif = { fontFamily: "'Fraunces', Georgia, serif" };
+const sans = { fontFamily: "'Inter', system-ui, sans-serif" };
 
-const formatShort = (iso) =>
-  parseDate(iso).toLocaleDateString('de-CH', { day: '2-digit', month: '2-digit', year: '2-digit' });
+const DAY = 86400000;
+const todayKey = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const parseDate = (s) => new Date(`${s}T12:00:00`);
+const fmtDate = (s) =>
+  parseDate(s).toLocaleDateString('de-CH', { day: 'numeric', month: 'short', year: 'numeric' });
+const fmtKg = (v) => v.toFixed(1).replace('.', ',');
 
-const daysBetween = (a, b) => Math.round((b - a) / 86400000);
+const MEALS = [
+  { id: 'm1', name: 'Frühstück', detail: 'Haferflocken 120 g · Whey 40 g · Banane · Milch 250 ml · Erdnussbutter 20 g', kcal: 937 },
+  { id: 'm2', name: 'Mittag', detail: 'Reis 125 g roh · Poulet 200 g · Gemüse 200 g · Olivenöl 10 ml', kcal: 794 },
+  { id: 'm3', name: 'Pre-Workout', detail: 'Rice Pudding 50 g · Honig 30 g · Datteln 25 g · Salz 2 g — 90–120 Min. vor dem Gym', kcal: 355 },
+  { id: 'm4', name: 'Post-Workout / Abend', detail: 'Reis 110 g roh · Lachs 180 g · Gemüse 200 g', kcal: 796 },
+  { id: 'm5', name: 'Spät', detail: 'Skyr 300 g · Whey 30 g · Haferflocken 50 g · Nüsse 20 g', kcal: 599 },
+];
+const MEALS_REST = MEALS.map((m) =>
+  m.id === 'm3'
+    ? { ...m, name: 'Nachmittags-Snack', detail: 'Rice Pudding 40 g · Honig 20 g · Datteln 10 g · Salz 2 g', kcal: 245 }
+    : m,
+);
 
-const fmtKg = (v) => v.toFixed(1).replace('.', ',') + ' kg';
+const PRIORITIES = [
+  { id: 'training', label: 'Training oder aktive Erholung', hint: 'Einheit nach Plan, Technik vor Ego' },
+  { id: 'ernaehrung', label: 'Ernährung nach Plan', hint: '5 Mahlzeiten, Makros treffen' },
+  { id: 'posing', label: 'Posing oder Schlaf schützen', hint: '10 Min. Pflichtposen oder früh ins Bett' },
+];
 
-// ---------- Gewichts-Grafik (SVG von Hand) ----------
+const SUPPLEMENTS = [
+  { id: 'whey', label: 'Whey (Frühstück + Spät)' },
+  { id: 'kreatin', label: 'Kreatin 5 g (falls genutzt)' },
+  { id: 'wasser', label: 'Flüssigkeit 3,5–4 l' },
+  { id: 'salz', label: 'Salz im Pre-Workout' },
+];
 
-function WeightChart({ checkIns, limitKg }) {
-  const W = 640;
-  const H = 260;
-  const pad = { top: 24, right: 16, bottom: 34, left: 44 };
-  const innerW = W - pad.left - pad.right;
-  const innerH = H - pad.top - pad.bottom;
+const STORE_KEY = 'snbf-selfcoach-v1';
+function loadStore() {
+  try {
+    return JSON.parse(localStorage.getItem(STORE_KEY)) || {};
+  } catch {
+    return {};
+  }
+}
 
-  const weights = checkIns.map((c) => c.weightAvg);
-  const minW = Math.min(limitKg - 0.5, ...weights) - 0.4;
-  const maxW = Math.max(limitKg + 0.5, ...weights) + 0.4;
-  const t0 = parseDate(checkIns[0].date).getTime();
-  const t1 = Math.max(parseDate(checkIns[checkIns.length - 1].date).getTime(), t0 + 7 * 86400000);
-
-  const x = (iso) => pad.left + ((parseDate(iso).getTime() - t0) / (t1 - t0)) * innerW;
-  const y = (w) => pad.top + (1 - (w - minW) / (maxW - minW)) * innerH;
-
-  const points = checkIns.map((c) => `${x(c.date)},${y(c.weightAvg)}`).join(' ');
-  const yTicks = [minW + 0.4, limitKg, maxW - 0.4].filter(
-    (v, i, a) => a.findIndex((u) => Math.abs(u - v) < 0.3) === i
-  );
-
+function Card({ children, style }) {
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Gewichtsverlauf">
-      {yTicks.map((v) => (
-        <g key={v}>
-          <line x1={pad.left} x2={W - pad.right} y1={y(v)} y2={y(v)} stroke="#1e293b" strokeWidth="1" />
-          <text x={pad.left - 8} y={y(v) + 4} textAnchor="end" fontSize="12" fill="#94a3b8">
-            {v.toFixed(1).replace('.', ',')}
+    <section
+      style={{
+        background: C.paper,
+        border: `1px solid ${C.line}`,
+        borderRadius: 18,
+        padding: 18,
+        boxShadow: '0 1px 2px rgba(35,40,31,0.05)',
+        ...style,
+      }}
+    >
+      {children}
+    </section>
+  );
+}
+
+function CheckRow({ done, onToggle, label, hint, right }) {
+  return (
+    <button
+      onClick={onToggle}
+      style={{
+        display: 'flex', alignItems: 'flex-start', gap: 12, width: '100%',
+        textAlign: 'left', padding: '10px 0', background: 'none', border: 'none',
+        cursor: 'pointer', ...sans,
+      }}
+    >
+      <span
+        style={{
+          flex: '0 0 auto', width: 24, height: 24, borderRadius: 8, marginTop: 1,
+          border: `2px solid ${done ? C.pine : C.sage}`,
+          background: done ? C.pine : 'transparent',
+          color: '#fff', display: 'grid', placeItems: 'center',
+          fontSize: 14, lineHeight: 1,
+        }}
+      >
+        {done ? '✓' : ''}
+      </span>
+      <span style={{ flex: 1 }}>
+        <span style={{ display: 'block', fontWeight: 600, color: C.ink, textDecoration: done ? 'line-through' : 'none', opacity: done ? 0.55 : 1 }}>
+          {label}
+        </span>
+        {hint && <span style={{ display: 'block', fontSize: 13, color: C.muted, marginTop: 2 }}>{hint}</span>}
+      </span>
+      {right && <span style={{ fontSize: 13, color: C.muted, whiteSpace: 'nowrap' }}>{right}</span>}
+    </button>
+  );
+}
+
+function WeightChart({ data, limit }) {
+  const w = 340, h = 170, pad = { l: 34, r: 10, t: 14, b: 24 };
+  const vals = data.map((d) => d.weightAvg);
+  const min = Math.min(limit - 0.5, ...vals) - 0.3;
+  const max = Math.max(limit + 0.5, ...vals) + 0.3;
+  const x = (i) => pad.l + (data.length === 1 ? (w - pad.l - pad.r) / 2 : (i / (data.length - 1)) * (w - pad.l - pad.r));
+  const y = (v) => pad.t + (1 - (v - min) / (max - min)) * (h - pad.t - pad.b);
+  const points = data.map((d, i) => `${x(i)},${y(d.weightAvg)}`).join(' ');
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: 'auto', display: 'block' }}>
+      <line x1={pad.l} x2={w - pad.r} y1={y(limit)} y2={y(limit)} stroke={C.clay} strokeWidth="1.5" strokeDasharray="5 4" />
+      <text x={4} y={y(limit) + 4} fontSize="11" fill={C.clay} fontWeight="600">{limit} kg</text>
+      {data.length > 1 && <polyline points={points} fill="none" stroke={C.pine} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />}
+      {data.map((d, i) => (
+        <g key={d.date}>
+          <circle cx={x(i)} cy={y(d.weightAvg)} r="4" fill={C.paper} stroke={C.pine} strokeWidth="2.5" />
+          <text x={x(i)} y={y(d.weightAvg) - 9} fontSize="11" fill={C.ink} textAnchor="middle" fontWeight="600">
+            {fmtKg(d.weightAvg)}
           </text>
         </g>
       ))}
-      {/* Zielkorridor-Linie bei 70 kg */}
-      <line
-        x1={pad.left}
-        x2={W - pad.right}
-        y1={y(limitKg)}
-        y2={y(limitKg)}
-        stroke="#f59e0b"
-        strokeWidth="2"
-        strokeDasharray="6 5"
-      />
-      <text x={W - pad.right} y={y(limitKg) - 8} textAnchor="end" fontSize="12" fill="#f59e0b" fontWeight="600">
-        Klasse bis {limitKg} kg
-      </text>
-      {checkIns.length > 1 && (
-        <polyline points={points} fill="none" stroke="#fb923c" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
+      <text x={x(0)} y={h - 6} fontSize="10" fill={C.muted} textAnchor="middle">{fmtDate(data[0].date)}</text>
+      {data.length > 1 && (
+        <text x={x(data.length - 1)} y={h - 6} fontSize="10" fill={C.muted} textAnchor="middle">
+          {fmtDate(data[data.length - 1].date)}
+        </text>
       )}
-      {checkIns.map((c) => (
-        <g key={c.date}>
-          <circle cx={x(c.date)} cy={y(c.weightAvg)} r="5" fill="#0f172a" stroke="#fb923c" strokeWidth="3" />
-          <text x={x(c.date)} y={y(c.weightAvg) - 12} textAnchor="middle" fontSize="12" fill="#e2e8f0" fontWeight="600">
-            {c.weightAvg.toFixed(1).replace('.', ',')}
-          </text>
-          <text x={x(c.date)} y={H - 10} textAnchor="middle" fontSize="11" fill="#94a3b8">
-            {formatShort(c.date)}
-          </text>
-        </g>
-      ))}
     </svg>
   );
 }
 
-// ---------- App ----------
-
 export default function App() {
-  const [tab, setTab] = useState('dashboard');
-  const [quoteIdx, setQuoteIdx] = useState(0);
+  const [tab, setTab] = useState('heute');
+  const [store, setStore] = useState(loadStore);
+  const today = todayKey();
 
-  const today = useMemo(() => {
-    const n = new Date();
-    return new Date(n.getFullYear(), n.getMonth(), n.getDate());
-  }, []);
+  useEffect(() => {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch { /* ignore */ }
+  }, [store]);
 
-  const compDate = parseDate(COMPETITION.date);
-  const daysLeft = Math.max(0, daysBetween(today, compDate));
+  const day = store.days?.[today] || {};
+  const setDay = (patch) =>
+    setStore((s) => ({ ...s, days: { ...(s.days || {}), [today]: { ...(s.days?.[today] || {}), ...patch } } }));
+  const toggleIn = (group, id) => {
+    const cur = day[group] || {};
+    setDay({ [group]: { ...cur, [id]: !cur[id] } });
+  };
+
+  const now = new Date();
+  const comp = parseDate(COMPETITION.date);
+  const daysLeft = Math.max(0, Math.ceil((comp - now) / DAY));
   const weeksLeft = Math.floor(daysLeft / 7);
+  const phase = PHASES.find((p) => now >= parseDate(p.start) && now <= parseDate(p.end)) || PHASES[PHASES.length - 1];
+  const phaseProgress = Math.min(1, Math.max(0, (now - parseDate(phase.start)) / (parseDate(phase.end) - parseDate(phase.start))));
+  const totalProgress = Math.min(1, Math.max(0, (now - parseDate(PHASES[0].start)) / (comp - parseDate(PHASES[0].start))));
 
-  const currentPhase =
-    PHASES.find((p) => today >= parseDate(p.start) && today <= parseDate(p.end)) ||
-    (today < parseDate(PHASES[0].start) ? PHASES[0] : PHASES[PHASES.length - 1]);
-  const phaseTotal = daysBetween(parseDate(currentPhase.start), parseDate(currentPhase.end));
-  const phaseDone = Math.min(phaseTotal, Math.max(0, daysBetween(parseDate(currentPhase.start), today)));
-  const phasePct = phaseTotal > 0 ? Math.round((phaseDone / phaseTotal) * 100) : 0;
+  const latest = CHECK_INS[CHECK_INS.length - 1];
+  const diff = latest.weightAvg - COMPETITION.classLimitKg;
+  const quote = QUOTES[Math.floor(now.getTime() / DAY) % QUOTES.length];
+  const dayType = day.dayType || 'training';
+  const meals = dayType === 'training' ? MEALS : MEALS_REST;
+  const mealsDone = meals.filter((m) => day.meals?.[m.id]).length;
+  const prioDone = PRIORITIES.filter((p) => day.priorities?.[p.id]).length;
 
-  const sortedCheckIns = [...CHECK_INS].sort((a, b) => a.date.localeCompare(b.date));
-  const latest = sortedCheckIns[sortedCheckIns.length - 1];
-  const previous = sortedCheckIns[sortedCheckIns.length - 2];
-  const diffToClass = latest.weightAvg - COMPETITION.classLimitKg;
-  const trend = previous ? latest.weightAvg - previous.weightAvg : null;
+  const habitScore = useMemo(() => {
+    let num = 0, den = 0;
+    for (let i = 0; i < 14; i++) {
+      const d = new Date(now.getTime() - i * DAY);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const entry = store.days?.[key];
+      const weight = Math.pow(0.92, i);
+      den += weight;
+      if (entry) num += weight * (PRIORITIES.filter((p) => entry.priorities?.[p.id]).length / PRIORITIES.length);
+    }
+    return Math.round((num / den) * 100);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [store]);
 
-  const nextMilestone = MILESTONES.find((m) => parseDate(m.date) >= today);
+  const weekKey = (() => {
+    const d = new Date(now);
+    const monday = new Date(d.setDate(d.getDate() - ((d.getDay() + 6) % 7)));
+    return `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+  })();
+  const posing = store.posing?.[weekKey] || Array(7).fill(false);
+  const togglePosing = (i) => {
+    const next = [...posing];
+    next[i] = !next[i];
+    setStore((s) => ({ ...s, posing: { ...(s.posing || {}), [weekKey]: next } }));
+  };
 
-  const tabs = [
-    { id: 'dashboard', label: 'Übersicht', icon: Trophy },
-    { id: 'verlauf', label: 'Verlauf', icon: Scale },
-    { id: 'meilensteine', label: 'Meilensteine', icon: Flag },
-    { id: 'mehr', label: 'Mehr', icon: BookOpen },
-  ];
+  const nextMilestone = MILESTONES.find((m) => parseDate(m.date) > now);
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      <div className="mx-auto w-full max-w-xl px-4 pb-28 pt-6">
-        {/* Kopfzeile */}
-        <header className="mb-6 flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-400">
-            <Trophy size={24} />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold leading-tight">Road to SNBF ’27</h1>
-            <p className="text-sm text-slate-400">
-              {formatDate(COMPETITION.date)} · {COMPETITION.classLabel}
-            </p>
-          </div>
+    <div style={{ ...sans, background: C.bg, color: C.ink, minHeight: '100vh' }}>
+      <div style={{ maxWidth: 560, margin: '0 auto', padding: '28px 18px 110px' }}>
+        <header style={{ marginBottom: 20 }}>
+          <p style={{ fontSize: 12, letterSpacing: 2.5, textTransform: 'uppercase', color: C.clay, fontWeight: 700, margin: 0 }}>
+            Road to SNBF '27
+          </p>
+          <h1 style={{ ...serif, fontSize: 34, lineHeight: 1.1, margin: '6px 0 4px', fontWeight: 600 }}>
+            Dein Weg zur Bühne
+          </h1>
+          <p style={{ color: C.muted, margin: 0, fontSize: 14 }}>
+            {COMPETITION.classLabel} · Zieldatum {fmtDate(COMPETITION.date)}
+          </p>
         </header>
 
-        {tab === 'dashboard' && (
-          <main className="space-y-4">
-            {/* Countdown + Phase */}
-            <section className="rounded-3xl bg-slate-900 p-5 shadow-lg shadow-black/30">
-              <div className="flex items-end justify-between">
-                <div>
-                  <p className="text-sm font-medium text-amber-400">Bis zur Bühne</p>
-                  <p className="mt-1 text-5xl font-extrabold leading-none">
-                    {daysLeft} <span className="text-2xl font-bold text-slate-300">Tage</span>
-                  </p>
-                  <p className="mt-2 text-sm text-slate-400">Das sind {weeksLeft} Wochen Vorbereitung.</p>
-                </div>
-                <CalendarDays size={40} className="text-slate-700" />
+        {tab === 'heute' && (
+          <div style={{ display: 'grid', gap: 14 }}>
+            <Card style={{ background: C.pine, border: 'none', color: '#F3EFE2' }}>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
+                <span style={{ ...serif, fontSize: 64, lineHeight: 1, fontWeight: 700 }}>{daysLeft}</span>
+                <span style={{ fontSize: 16, opacity: 0.85 }}>Tage bis zur Bühne<br />({weeksLeft} Wochen)</span>
               </div>
-              <div className="mt-5 border-t border-slate-800 pt-4">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="font-semibold">
-                    Aktuelle Phase: <span className="text-amber-400">{currentPhase.name}</span>
-                  </span>
-                  <span className="text-slate-400">{phasePct} %</span>
+              <div style={{ marginTop: 16 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, opacity: 0.9 }}>
+                  <span>Phase: <strong>{phase.name}</strong></span>
+                  <span>bis {fmtDate(phase.end)}</span>
                 </div>
-                <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-slate-800">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-amber-500 to-orange-400"
-                    style={{ width: `${phasePct}%` }}
-                  />
+                <div style={{ height: 8, borderRadius: 99, background: 'rgba(255,255,255,0.18)', marginTop: 6 }}>
+                  <div style={{ height: '100%', width: `${phaseProgress * 100}%`, borderRadius: 99, background: '#D9C08A' }} />
                 </div>
-                <p className="mt-2 text-sm text-slate-400">
-                  {currentPhase.description} ({formatShort(currentPhase.start)} – {formatShort(currentPhase.end)})
-                </p>
-                <p className="mt-1 text-xs text-slate-500">
-                  Aufbau bis April 2027, Prep ab Mai 2027 – die Phase wird automatisch aus dem Datum abgeleitet.
-                </p>
+                <p style={{ fontSize: 13, opacity: 0.85, margin: '10px 0 0' }}>{phase.description}</p>
               </div>
-            </section>
+            </Card>
 
-            {/* Gewicht */}
-            <section className="rounded-3xl bg-slate-900 p-5 shadow-lg shadow-black/30">
-              <div className="flex items-center gap-2 text-amber-400">
-                <Scale size={18} />
-                <h2 className="font-semibold text-slate-100">Gewicht (Wochenschnitt)</h2>
-              </div>
-              <div className="mt-3 flex flex-wrap items-end gap-x-6 gap-y-2">
-                <p className="text-4xl font-extrabold leading-none">{fmtKg(latest.weightAvg)}</p>
-                <p className="text-sm text-slate-400">
-                  Stand {formatDate(latest.date)}
-                  {trend !== null && (
-                    <span className="ml-2 inline-flex items-center gap-1 font-medium text-slate-200">
-                      {trend < 0 ? <TrendingDown size={15} /> : trend > 0 ? <TrendingUp size={15} /> : <Minus size={15} />}
-                      {trend > 0 ? '+' : ''}
-                      {trend.toFixed(1).replace('.', ',')} kg zur Vorwoche
-                    </span>
-                  )}
-                </p>
-              </div>
-              <p className="mt-3 flex items-center gap-2 text-sm text-slate-300">
-                <Target size={16} className="shrink-0 text-amber-400" />
-                {diffToClass > 0
-                  ? `Noch ${fmtKg(diffToClass)} über der ${COMPETITION.classLimitKg}-kg-Klasse – in der Prep wird das abgebaut.`
-                  : `Innerhalb der ${COMPETITION.classLimitKg}-kg-Klasse. Stark.`}
+            <Card>
+              <h2 style={{ ...serif, fontSize: 20, margin: '0 0 2px' }}>Heute zählt</h2>
+              <p style={{ color: C.muted, fontSize: 13, margin: '0 0 6px' }}>
+                Drei Prioritäten. Klein, klar, machbar – auch mit Schicht.
               </p>
-              <div className="mt-4">
-                <WeightChart checkIns={sortedCheckIns} limitKg={COMPETITION.classLimitKg} />
-              </div>
-            </section>
-
-            {/* Nächster Meilenstein */}
-            {nextMilestone && (
-              <section className="rounded-3xl bg-slate-900 p-5 shadow-lg shadow-black/30">
-                <div className="flex items-center gap-2 text-amber-400">
-                  <Flag size={18} />
-                  <h2 className="font-semibold text-slate-100">Nächster Meilenstein</h2>
+              {PRIORITIES.map((p) => (
+                <CheckRow key={p.id} label={p.label} hint={p.hint} done={!!day.priorities?.[p.id]} onToggle={() => toggleIn('priorities', p.id)} />
+              ))}
+              <p style={{ fontSize: 13, color: prioDone === 3 ? C.pine : C.muted, fontWeight: 600, margin: '8px 0 0' }}>
+                {prioDone === 3 ? 'Alle drei erledigt. Starker Tag.' : `${prioDone} von 3 erledigt – jeder Schritt zählt.`}
+              </p>
+              <div style={{ borderTop: `1px solid ${C.line}`, marginTop: 14, paddingTop: 14 }}>
+                <p style={{ fontSize: 13, fontWeight: 600, margin: '0 0 8px' }}>Wie ist deine Energie heute?</p>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <button
+                      key={n}
+                      onClick={() => setDay({ energy: n })}
+                      style={{
+                        flex: 1, padding: '10px 0', borderRadius: 12, cursor: 'pointer',
+                        border: `1px solid ${day.energy === n ? C.pine : C.line}`,
+                        background: day.energy === n ? C.pineSoft : C.paper,
+                        fontWeight: 700, color: C.ink, ...sans,
+                      }}
+                    >
+                      {n}
+                    </button>
+                  ))}
                 </div>
-                <p className="mt-3 font-bold">{nextMilestone.title}</p>
-                <p className="text-sm text-slate-400">
-                  {formatDate(nextMilestone.date)} · in {daysBetween(today, parseDate(nextMilestone.date))} Tagen
-                </p>
-                <p className="mt-2 text-sm text-slate-300">{nextMilestone.description}</p>
-              </section>
-            )}
+                <p style={{ fontSize: 12, color: C.muted, margin: '6px 0 0' }}>1 = leer · 5 = voller Akku. Ehrlich eintragen, nicht bewerten.</p>
+              </div>
+            </Card>
 
-            {/* Quote */}
-            <section className="rounded-3xl bg-gradient-to-br from-amber-500/20 to-orange-500/10 p-5">
-              <p className="text-lg font-semibold leading-snug">„{QUOTES[quoteIdx]}“</p>
-              <button
-                onClick={() => setQuoteIdx((quoteIdx + 1) % QUOTES.length)}
-                className="mt-3 rounded-full bg-slate-900/70 px-4 py-1.5 text-sm font-medium text-amber-300 active:scale-95"
-              >
-                Nächstes Quote
-              </button>
-            </section>
-          </main>
+            <Card>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <h2 style={{ ...serif, fontSize: 20, margin: 0 }}>Ernährung</h2>
+                <div style={{ display: 'flex', background: C.pineSoft, borderRadius: 99, padding: 3 }}>
+                  {['training', 'rest'].map((t) => (
+                    <button
+                      key={t}
+                      onClick={() => setDay({ dayType: t })}
+                      style={{
+                        border: 'none', cursor: 'pointer', borderRadius: 99, padding: '6px 14px',
+                        background: dayType === t ? C.pine : 'transparent',
+                        color: dayType === t ? '#fff' : C.ink, fontWeight: 600, fontSize: 13, ...sans,
+                      }}
+                    >
+                      {t === 'training' ? 'Training' : 'Restday'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <p style={{ color: C.muted, fontSize: 13, margin: '8px 0 4px' }}>
+                {dayType === 'training' ? '3480 kcal · 450 g Carbs · 240 g Protein · 80 g Fett' : '3380 kcal · 425 g Carbs · 240 g Protein · 80 g Fett'}
+                {' '}· {mealsDone}/5 Mahlzeiten
+              </p>
+              {meals.map((m) => (
+                <CheckRow key={m.id} label={m.name} hint={m.detail} right={`${m.kcal} kcal`} done={!!day.meals?.[m.id]} onToggle={() => toggleIn('meals', m.id)} />
+              ))}
+            </Card>
+
+            <p style={{ ...serif, fontStyle: 'italic', textAlign: 'center', color: C.muted, fontSize: 16, margin: '4px 12px' }}>
+              „{quote}“
+            </p>
+          </div>
         )}
 
         {tab === 'verlauf' && (
-          <main className="space-y-4">
-            <section className="rounded-3xl bg-slate-900 p-5 shadow-lg shadow-black/30">
-              <div className="flex items-center gap-2 text-amber-400">
-                <Scale size={18} />
-                <h2 className="font-semibold text-slate-100">Gewichtsverlauf</h2>
-              </div>
-              <p className="mt-2 text-sm text-slate-400">
-                Wochenschnitt in kg, gestrichelte Linie = Klassengrenze {COMPETITION.classLimitKg} kg.
+          <div style={{ display: 'grid', gap: 14 }}>
+            <Card>
+              <h2 style={{ ...serif, fontSize: 20, margin: '0 0 4px' }}>Gewichtstrend</h2>
+              <p style={{ color: C.muted, fontSize: 13, margin: '0 0 10px' }}>
+                Wochenschnitt statt Tagesgewicht – der Trend zählt, nicht der einzelne Morgen.
               </p>
-              <div className="mt-3">
-                <WeightChart checkIns={sortedCheckIns} limitKg={COMPETITION.classLimitKg} />
+              <div style={{ display: 'flex', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
+                <div style={{ flex: 1, minWidth: 120, background: C.pineSoft, borderRadius: 14, padding: 12 }}>
+                  <div style={{ fontSize: 12, color: C.muted }}>Aktueller Schnitt</div>
+                  <div style={{ ...serif, fontSize: 28, fontWeight: 700 }}>{fmtKg(latest.weightAvg)} kg</div>
+                  <div style={{ fontSize: 12, color: C.muted }}>Stand {fmtDate(latest.date)}</div>
+                </div>
+                <div style={{ flex: 1, minWidth: 120, background: C.claySoft, borderRadius: 14, padding: 12 }}>
+                  <div style={{ fontSize: 12, color: C.muted }}>Abstand zur Klasse</div>
+                  <div style={{ ...serif, fontSize: 28, fontWeight: 700 }}>{diff > 0 ? '+' : ''}{fmtKg(diff)} kg</div>
+                  <div style={{ fontSize: 12, color: C.muted }}>Ziel: unter {COMPETITION.classLimitKg} kg</div>
+                </div>
               </div>
-            </section>
+              <WeightChart data={CHECK_INS} limit={COMPETITION.classLimitKg} />
+            </Card>
 
-            <section className="rounded-3xl bg-slate-900 p-5 shadow-lg shadow-black/30">
-              <h2 className="font-semibold">Wöchentliche Check-ins</h2>
-              <ul className="mt-3 divide-y divide-slate-800">
-                {[...sortedCheckIns].reverse().map((c, i, arr) => {
-                  const prev = arr[i + 1];
-                  const d = prev ? c.weightAvg - prev.weightAvg : null;
-                  return (
-                    <li key={c.date} className="flex items-center justify-between py-3">
-                      <div>
-                        <p className="font-medium">{formatDate(c.date)}</p>
-                        {c.note && <p className="text-sm text-slate-400">{c.note}</p>}
-                      </div>
-                      <div className="text-right">
-                        <p className="font-bold">{fmtKg(c.weightAvg)}</p>
-                        {d !== null && (
-                          <p className="text-xs text-slate-400">
-                            {d > 0 ? '+' : ''}
-                            {d.toFixed(1).replace('.', ',')} kg
-                          </p>
-                        )}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-              <p className="mt-3 text-xs text-slate-500">
-                Muse fragt jeden Montag nach deinem Wochenschnitt und trägt ihn hier ein.
+            <Card>
+              <h2 style={{ ...serif, fontSize: 20, margin: '0 0 4px' }}>Dein Rhythmus</h2>
+              <p style={{ color: C.muted, fontSize: 13, margin: '0 0 10px' }}>
+                Habit-Score der letzten 14 Tage. Ein verpasster Tag löscht nichts – er zählt nur etwas weniger.
               </p>
-            </section>
-          </main>
-        )}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                <span style={{ ...serif, fontSize: 44, fontWeight: 700, color: C.pine }}>{habitScore}%</span>
+                <div style={{ flex: 1 }}>
+                  <div style={{ height: 10, borderRadius: 99, background: C.pineSoft }}>
+                    <div style={{ height: '100%', width: `${habitScore}%`, borderRadius: 99, background: C.pine }} />
+                  </div>
+                  <p style={{ fontSize: 13, color: C.muted, margin: '8px 0 0' }}>
+                    {habitScore >= 70 ? 'Starker Rhythmus. Genau so entsteht die Bühnenform.' : habitScore >= 40 ? 'Du bist dran. Konstanz schlägt Perfektion.' : 'Jeder abgehakte Tag hebt den Score. Heute ist ein guter Anfang.'}
+                  </p>
+                </div>
+              </div>
+            </Card>
 
-        {tab === 'meilensteine' && (
-          <main className="rounded-3xl bg-slate-900 p-5 shadow-lg shadow-black/30">
-            <div className="flex items-center gap-2 text-amber-400">
-              <Flag size={18} />
-              <h2 className="font-semibold text-slate-100">Meilensteine bis zur Bühne</h2>
-            </div>
-            <ol className="mt-5 space-y-0">
-              {MILESTONES.map((m, i) => {
-                const done = parseDate(m.date) < today;
-                const isNext = nextMilestone && m.date === nextMilestone.date && m.title === nextMilestone.title;
+            <Card>
+              <h2 style={{ ...serif, fontSize: 20, margin: '0 0 8px' }}>Wöchentliche Check-ins</h2>
+              {[...CHECK_INS].reverse().map((c, i, arr) => {
+                const prev = arr[i + 1];
+                const delta = prev ? c.weightAvg - prev.weightAvg : null;
                 return (
-                  <li key={m.date + m.title} className="relative flex gap-4 pb-6 last:pb-0">
-                    {i < MILESTONES.length - 1 && (
-                      <span className="absolute left-[15px] top-9 h-[calc(100%-2rem)] w-0.5 bg-slate-800" />
-                    )}
-                    <span
-                      className={`z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
-                        done
-                          ? 'bg-amber-500 text-slate-950'
-                          : isNext
-                            ? 'bg-orange-500/20 text-orange-300 ring-2 ring-orange-400'
-                            : 'bg-slate-800 text-slate-400'
-                      }`}
-                    >
-                      {done ? <Check size={16} /> : <Clock size={16} />}
-                    </span>
+                  <div key={c.date} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '9px 0', borderTop: i ? `1px solid ${C.line}` : 'none' }}>
                     <div>
-                      <p className={`font-bold ${done ? 'text-slate-400' : ''}`}>{m.title}</p>
-                      <p className="text-sm text-amber-400/90">{formatDate(m.date)}</p>
-                      <p className="mt-1 text-sm text-slate-300">{m.description}</p>
+                      <div style={{ fontWeight: 600 }}>{fmtDate(c.date)}</div>
+                      {c.note && <div style={{ fontSize: 13, color: C.muted }}>{c.note}</div>}
                     </div>
-                  </li>
+                    <div style={{ textAlign: 'right' }}>
+                      <div style={{ fontWeight: 700 }}>{fmtKg(c.weightAvg)} kg</div>
+                      {delta !== null && (
+                        <div style={{ fontSize: 12, color: delta <= 0 ? C.pine : C.clay }}>
+                          {delta > 0 ? '+' : ''}{fmtKg(delta)} kg
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 );
               })}
-            </ol>
-          </main>
-        )}
-
-        {tab === 'mehr' && (
-          <main className="space-y-4">
-            <section className="rounded-3xl bg-slate-900 p-5 shadow-lg shadow-black/30">
-              <div className="flex items-center gap-2 text-amber-400">
-                <Sparkles size={18} />
-                <h2 className="font-semibold text-slate-100">So funktioniert die App</h2>
-              </div>
-              <p className="mt-3 text-sm leading-relaxed text-slate-300">
-                Hybrid-Modell: <strong className="text-slate-100">Muse trackt, die App zeigt an.</strong> Muse
-                fragt dich jeden Montag nach deinem Gewichts-Wochenschnitt, hält den Verlauf und die Meilensteine
-                fest und aktualisiert diese App wöchentlich. Du musst hier nichts eintragen – die Anzeige ist immer
-                auf dem neuesten Stand, sobald Muse die Daten gepusht hat.
+              <p style={{ fontSize: 12, color: C.muted, margin: '10px 0 0' }}>
+                Muse fragt dich jeden Montag nach dem Wochenschnitt und trägt ihn hier ein.
               </p>
-              <ul className="mt-3 space-y-2 text-sm text-slate-300">
-                <li className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-amber-400" /> Training 4–5× pro Woche mit Coaching, geplant rund um deine Schichten</li>
-                <li className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-amber-400" /> Aufbau bis April 2027, Prep ab Mai 2027</li>
-                <li className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-amber-400" /> Ziel: {COMPETITION.classLabel} am {formatDate(COMPETITION.date)}</li>
-              </ul>
-            </section>
-
-            <section className="rounded-3xl bg-slate-900 p-5 shadow-lg shadow-black/30">
-              <div className="flex items-center gap-2 text-amber-400">
-                <BookOpen size={18} />
-                <h2 className="font-semibold text-slate-100">Lektüre</h2>
-              </div>
-              <p className="mt-3 font-bold">Atomic Habits</p>
-              <p className="text-sm text-slate-400">James Clear · gelesen</p>
-              <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-300">
-                <li>Systeme schlagen Ziele – kleine 1-%-Verbesserungen summieren sich.</li>
-                <li>Gym-Tasche und Meals immer am Vorabend richten.</li>
-                <li>Schlafroutine auch im Nachtdienst schützen.</li>
-              </ul>
-            </section>
-          </main>
+            </Card>
+          </div>
         )}
 
-        <footer className="mt-6 text-center text-xs text-slate-500">
-          Daten werden wöchentlich von Muse aktualisiert · Letzter Check-in: {formatDate(latest.date)}
-        </footer>
+        {tab === 'weg' && (
+          <div style={{ display: 'grid', gap: 14 }}>
+            <Card>
+              <h2 style={{ ...serif, fontSize: 20, margin: '0 0 4px' }}>Meilensteine</h2>
+              <p style={{ color: C.muted, fontSize: 13, margin: '0 0 6px' }}>
+                {Math.round(totalProgress * 100)}% des Weges sind geschafft.
+                {nextMilestone && <> Als Nächstes: <strong>{nextMilestone.title}</strong> ({fmtDate(nextMilestone.date)}).</>}
+              </p>
+              <div>
+                {MILESTONES.map((m, i) => {
+                  const done = parseDate(m.date) <= now;
+                  const isNext = nextMilestone && m.date === nextMilestone.date;
+                  return (
+                    <div key={m.date + m.title} style={{ display: 'flex', gap: 14 }}>
+                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                        <span style={{
+                          width: 16, height: 16, borderRadius: 99, flex: '0 0 auto', marginTop: 3,
+                          background: done ? C.pine : isNext ? C.clay : C.paper,
+                          border: `2px solid ${done ? C.pine : isNext ? C.clay : C.sage}`,
+                        }} />
+                        {i < MILESTONES.length - 1 && <span style={{ width: 2, flex: 1, background: C.line, minHeight: 26 }} />}
+                      </div>
+                      <div style={{ paddingBottom: 18 }}>
+                        <div style={{ fontWeight: 700, color: done ? C.muted : C.ink }}>
+                          {m.title} <span style={{ fontWeight: 500, fontSize: 12, color: C.muted }}>· {fmtDate(m.date)}</span>
+                        </div>
+                        <div style={{ fontSize: 13, color: C.muted, marginTop: 2 }}>{m.description}</div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </Card>
+
+            <Card>
+              <h2 style={{ ...serif, fontSize: 20, margin: '0 0 4px' }}>Posing diese Woche</h2>
+              <p style={{ color: C.muted, fontSize: 13, margin: '0 0 12px' }}>
+                Ziel: 3 kurze Einheiten. Tippe die Tage an, an denen du geübt hast.
+              </p>
+              <div style={{ display: 'flex', gap: 8 }}>
+                {['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((d, i) => (
+                  <button
+                    key={d}
+                    onClick={() => togglePosing(i)}
+                    style={{
+                      flex: 1, padding: '12px 0', borderRadius: 12, cursor: 'pointer',
+                      border: `1px solid ${posing[i] ? C.pine : C.line}`,
+                      background: posing[i] ? C.pine : C.paper,
+                      color: posing[i] ? '#fff' : C.muted, fontWeight: 700, fontSize: 13, ...sans,
+                    }}
+                  >
+                    {d}
+                  </button>
+                ))}
+              </div>
+              <p style={{ fontSize: 13, color: C.muted, margin: '10px 0 0' }}>
+                {posing.filter(Boolean).length} von 3 Einheiten{posing.filter(Boolean).length >= 3 ? ' – Ziel erreicht, stark.' : '.'}
+              </p>
+            </Card>
+
+            <Card>
+              <h2 style={{ ...serif, fontSize: 20, margin: '0 0 6px' }}>Tägliche Basics</h2>
+              {SUPPLEMENTS.map((s) => (
+                <CheckRow key={s.id} label={s.label} done={!!day.supplements?.[s.id]} onToggle={() => toggleIn('supplements', s.id)} />
+              ))}
+            </Card>
+
+            <Card>
+              <h2 style={{ ...serif, fontSize: 20, margin: '0 0 4px' }}>Notiz an dich</h2>
+              <p style={{ color: C.muted, fontSize: 13, margin: '0 0 10px' }}>
+                Was nimmst du aus dieser Woche mit? Ein Satz reicht.
+              </p>
+              <textarea
+                value={store.note || ''}
+                onChange={(e) => setStore((s) => ({ ...s, note: e.target.value }))}
+                placeholder="Zum Beispiel: Pre-Workout früher nehmen, wenn T1 ansteht …"
+                rows={3}
+                style={{
+                  width: '100%', boxSizing: 'border-box', borderRadius: 12,
+                  border: `1px solid ${C.line}`, background: C.bg, padding: 12,
+                  fontSize: 14, color: C.ink, resize: 'vertical', ...sans,
+                }}
+              />
+            </Card>
+
+            <p style={{ fontSize: 12, color: C.muted, textAlign: 'center', margin: '2px 16px' }}>
+              Gewicht und Meilensteine pflegt Muse wöchentlich. Deine Abhaken, Check-ins und Notizen
+              werden nur auf diesem Gerät gespeichert.
+            </p>
+          </div>
+        )}
       </div>
 
-      {/* Bottom-Navigation */}
-      <nav className="fixed inset-x-0 bottom-0 border-t border-slate-800 bg-slate-950/95 backdrop-blur">
-        <div className="mx-auto grid w-full max-w-xl grid-cols-4">
-          {tabs.map(({ id, label, icon: Icon }) => (
+      <nav
+        style={{
+          position: 'fixed', left: 0, right: 0, bottom: 0, background: 'rgba(255,253,247,0.96)',
+          borderTop: `1px solid ${C.line}`, backdropFilter: 'blur(6px)',
+        }}
+      >
+        <div style={{ maxWidth: 560, margin: '0 auto', display: 'flex', padding: '8px 12px calc(8px + env(safe-area-inset-bottom))' }}>
+          {[['heute', 'Heute'], ['verlauf', 'Verlauf'], ['weg', 'Weg']].map(([id, label]) => (
             <button
               key={id}
               onClick={() => setTab(id)}
-              className={`flex flex-col items-center gap-1 py-3 text-xs font-medium ${
-                tab === id ? 'text-amber-400' : 'text-slate-400'
-              }`}
+              style={{
+                flex: 1, border: 'none', cursor: 'pointer', borderRadius: 12, padding: '10px 0',
+                background: tab === id ? C.pineSoft : 'transparent',
+                color: tab === id ? C.pine : C.muted, fontWeight: 700, fontSize: 14, ...sans,
+              }}
             >
-              <Icon size={22} />
               {label}
             </button>
           ))}
